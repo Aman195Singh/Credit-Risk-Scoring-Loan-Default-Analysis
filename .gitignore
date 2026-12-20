@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets & OS
+.env
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Keep large raw/interim CSVs out of git only if >100MB
+# (credit_risk_dataset.csv is ~1.8 MB, safe to track)
+*.db
+*.log
