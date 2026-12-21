@@ -11,7 +11,7 @@
 
 | Day | Aman (Member 1) | Ankit (Member 2) |
 |---|---|---|
-| **Day 1** | Initialize Git repo, push Cookiecutter structure, `.gitignore`, `requirements.txt` & `README.md` | Add `data/raw/credit_risk_dataset.csv`, create `src/visualization/plots.py` with base save/style helpers |
+| **Day 1** | Initialize Git repo, push Cookiecutter structure, `.gitignore`, `requirements.txt` & `README.md` [DONE]| Add `data/raw/credit_risk_dataset.csv`, create `src/visualization/plots.py` with base save/style helpers |
 | **Day 2** | Raw data audit in `1.0-eda-and-audit.ipynb`: shape, dtypes, `165` duplicates, missing value counts & % | Target & univariate plots (`loan_status` imbalance 78/22, age, income, loan amount) in `1.1-bivariate-eda.ipynb` |
 | **Day 3** | Detect financial outliers (`person_age` > 90, `person_emp_length` > 60) & document rules in `1.0-eda-and-audit.ipynb` | Bivariate plots vs `loan_status` (home ownership, loan intent, loan grade, default history) |
 | **Day 4** | Implement cleaning + outlier capping + **KNN-Imputation** (`KNNImputer`) in `src/dataset.py` | Correlation heatmap & numeric boxplots vs `loan_status` in `1.1-bivariate-eda.ipynb` |
