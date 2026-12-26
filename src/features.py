@@ -67,3 +67,47 @@ def check_bins(df, bin_col, target="loan_status", min_share=0.05):
         | (table["defaults"] == table["rows"])
     )
     return table.round(3)
+
+
+def woe_table(df, feature, target="loan_status", smoothing=0.5):
+    """Weight of Evidence (WoE) and Information Value (IV) for one feature.
+
+    Per category: WoE = ln(share of all repaid loans / share of all defaults).
+    Positive WoE = safer group, negative = riskier group.
+    `smoothing` is added to each count so empty groups do not give infinity.
+    """
+    counts = df.groupby(feature)[target].agg(total="count", bad="sum")
+    counts["good"] = counts["total"] - counts["bad"]
+    good = counts["good"] + smoothing
+    bad = counts["bad"] + smoothing
+    counts["dist_good"] = good / good.sum()
+    counts["dist_bad"] = bad / bad.sum()
+    counts["woe"] = np.log(counts["dist_good"] / counts["dist_bad"])
+    counts["iv"] = (counts["dist_good"] - counts["dist_bad"]) * counts["woe"]
+    return counts
+
+
+def iv_strength(iv):
+    """Label a total IV using the project thresholds."""
+    if iv < 0.02:
+        return "useless"
+    if iv < 0.1:
+        return "weak"
+    if iv < 0.3:
+        return "medium"
+    return "strong"
+
+
+def iv_summary(df, features, target="loan_status"):
+    """Total IV for each feature, sorted from strongest to weakest."""
+    rows = []
+    for feature in features:
+        total_iv = woe_table(df, feature, target)["iv"].sum()
+        rows.append({"feature": feature, "iv": total_iv,
+                     "strength": iv_strength(total_iv)})
+    return pd.DataFrame(rows).sort_values("iv", ascending=False).reset_index(drop=True)
+
+
+def apply_woe(df, feature, table):
+    """Replace a feature's categories with their WoE values (for modelling)."""
+    return df[feature].map(table["woe"])
