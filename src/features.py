@@ -48,7 +48,9 @@ def apply_bins(df, edge_map):
     """Add a '<column>_bin' column for each entry in `edge_map`."""
     df = df.copy()
     for col, edges in edge_map.items():
-        df[f"{col}_bin"] = pd.cut(df[col], bins=edges, include_lowest=True).astype(str)
+        binned = pd.cut(df[col], bins=edges, include_lowest=True)
+        # keep bins as ordered categories so tables and plots stay in order
+        df[f"{col}_bin"] = binned.cat.rename_categories(str)
     return df
 
 
@@ -58,7 +60,7 @@ def check_bins(df, bin_col, target="loan_status", min_share=0.05):
     A bin is flagged if it holds under `min_share` of rows or if it has no
     defaults or no repayments (WoE would be infinite there).
     """
-    table = df.groupby(bin_col)[target].agg(rows="count", defaults="sum")
+    table = df.groupby(bin_col, observed=True)[target].agg(rows="count", defaults="sum")
     table["share"] = table["rows"] / len(df)
     table["default_rate"] = table["defaults"] / table["rows"]
     table["flag"] = (
@@ -76,7 +78,7 @@ def woe_table(df, feature, target="loan_status", smoothing=0.5):
     Positive WoE = safer group, negative = riskier group.
     `smoothing` is added to each count so empty groups do not give infinity.
     """
-    counts = df.groupby(feature)[target].agg(total="count", bad="sum")
+    counts = df.groupby(feature, observed=True)[target].agg(total="count", bad="sum")
     counts["good"] = counts["total"] - counts["bad"]
     good = counts["good"] + smoothing
     bad = counts["bad"] + smoothing
