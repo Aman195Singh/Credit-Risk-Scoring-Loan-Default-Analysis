@@ -4,8 +4,15 @@ Edges are learned with fit_bin_edges() on TRAINING data only, then reused
 with apply_bins() on any data. This keeps test information out of the bins
 (no data leakage).
 """
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+INTERIM_PATH = PROJECT_ROOT / "data" / "interim" / "credit_risk_imputed.csv"
+PROCESSED_PATH = PROJECT_ROOT / "data" / "processed" / "credit_risk_features.csv"
+TARGET = "loan_status"
 
 # Columns to bin and the number of quantile bins for each
 DEFAULT_BINS = {
@@ -113,3 +120,52 @@ def iv_summary(df, features, target="loan_status"):
 def apply_woe(df, feature, table):
     """Replace a feature's categories with their WoE values (for modelling)."""
     return df[feature].map(table["woe"])
+
+
+def build_features(df):
+    """Build the final feature table (Day 10).
+
+    Keeps all 11 original features (all passed Chi-Square / ANOVA), adds the
+    bin columns and two ratio features, and puts the target last.
+    `loan_to_income_check` is skipped because it duplicates loan_percent_income.
+    No WoE or other target-based encoding is added here: that is learned on the
+    training split only, inside the model pipeline, to avoid leakage.
+    """
+    df = apply_bins(df, fit_bin_edges(df))
+    df["emp_to_age_ratio"] = (df["person_emp_length"] / df["person_age"]).round(4)
+    df["high_risk_flag"] = (
+        (df["loan_percent_income"] > 0.30) & (df["cb_person_default_on_file"] == "Y")
+    ).astype(int)
+    columns = [c for c in df.columns if c != TARGET] + [TARGET]
+    return df[columns]
+
+
+def verify_features(df, target=TARGET, max_corr=0.9):
+    """Run sanity checks and return {check name: passed}."""
+    numeric = df.select_dtypes("number").drop(columns=[target])
+    corr_with_target = numeric.corrwith(df[target]).abs()
+    return {
+        "zero nulls": int(df.isna().sum().sum()) == 0,
+        "target is only 0/1": set(df[target].unique()) <= {0, 1},
+        "target appears once": list(df.columns).count(target) == 1,
+        "no duplicate rows": not df.duplicated().any(),
+        f"no feature with |corr| > {max_corr} to target": bool((corr_with_target < max_corr).all()),
+    }
+
+
+def main():
+    interim = pd.read_csv(INTERIM_PATH)
+    features = build_features(interim)
+    checks = verify_features(features)
+    for name, passed in checks.items():
+        print(f"{'PASS' if passed else 'FAIL'}: {name}")
+    if not all(checks.values()):
+        raise SystemExit("Checks failed: file not saved.")
+    PROCESSED_PATH.parent.mkdir(parents=True, exist_ok=True)
+    features.to_csv(PROCESSED_PATH, index=False)
+    print(f"Rows: {len(interim)} -> {len(features)}, columns: {features.shape[1]}")
+    print(f"Saved: {PROCESSED_PATH}")
+
+
+if __name__ == "__main__":
+    main()
