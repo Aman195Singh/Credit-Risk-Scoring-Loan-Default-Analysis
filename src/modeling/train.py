@@ -9,10 +9,16 @@ Run from the project root:  python -m src.modeling.train
 """
 import pandas as pd
 from lightgbm import LGBMClassifier
+from scipy.stats import randint, uniform
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import KNNImputer
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import (
+    RandomizedSearchCV,
+    StratifiedKFold,
+    cross_validate,
+    train_test_split,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
@@ -88,6 +94,51 @@ def cross_validate_models(models, X, y, preprocessor=None, n_splits=5):
             "pr_auc_std": scores["test_pr_auc"].std(),
         }
     return pd.DataFrame(rows).T.round(4)
+
+
+# Day 13: search space for XGBoost ("model__" targets the model step of the Pipeline)
+XGB_PARAM_DIST = {
+    "model__n_estimators": randint(100, 600),        # number of trees
+    "model__max_depth": randint(3, 9),               # depth of each tree
+    "model__learning_rate": uniform(0.01, 0.29),     # 0.01 to 0.30
+    "model__subsample": uniform(0.6, 0.4),           # 0.6 to 1.0 of rows per tree
+    "model__colsample_bytree": uniform(0.6, 0.4),    # 0.6 to 1.0 of columns per tree
+    "model__min_child_weight": randint(1, 8),
+}
+
+
+def tune_model(model, param_dist, X, y, preprocessor=None, n_iter=20, n_splits=5):
+    """RandomizedSearchCV over the full Pipeline (preprocessing + model).
+
+    The preprocessor is re-fitted inside every fold, so tuning does not leak.
+    PR-AUC chooses the winner (default class is rare); ROC-AUC is also logged.
+    After searching, the best settings are refitted on all of X, y.
+    """
+    model = clone(model).set_params(n_jobs=1)  # parallelism happens in the search
+    pipe = Pipeline([("prep", preprocessor or build_preprocessor()), ("model", model)])
+    search = RandomizedSearchCV(
+        pipe,
+        param_dist,
+        n_iter=n_iter,
+        cv=StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE),
+        scoring={"roc_auc": "roc_auc", "pr_auc": "average_precision"},
+        refit="pr_auc",
+        n_jobs=-1,
+        random_state=RANDOM_STATE,
+    )
+    return search.fit(X, y)
+
+
+def best_scores(search):
+    """Mean and std of the winning configuration's CV scores."""
+    i = search.best_index_
+    res = search.cv_results_
+    return pd.Series({
+        "roc_auc_mean": res["mean_test_roc_auc"][i],
+        "roc_auc_std": res["std_test_roc_auc"][i],
+        "pr_auc_mean": res["mean_test_pr_auc"][i],
+        "pr_auc_std": res["std_test_pr_auc"][i],
+    }).round(4)
 
 
 def load_train_data():
